@@ -1,0 +1,11 @@
+{
+  "seed": 0,
+  "epochs": 10,
+  "batch_size": 32,
+  "lr": 0.0001,
+  "image_size": 224,
+  "pretrained": true,
+  "num_workers": 2,
+  "data_root": "/kaggle/temp/nih256",
+  "output_dir": "/kaggle/working/runs/densenet_seed0"
+}

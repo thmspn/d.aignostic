@@ -11,7 +11,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
-from daignostic.checkpoint import load_checkpoint, save_checkpoint
+import time
+
+from daignostic.checkpoint import load_checkpoint, save_checkpoint, save_weights
 from daignostic.config import load_config, save_config
 from daignostic.dataset import ChestXrayDataset, get_transform, index_images
 from daignostic.model import build_model
@@ -86,14 +88,16 @@ def run_training(config):
     trim_log(out / "log.jsonl", start)
     
     for epoch in range(start, config.epochs):
+        t0 = time.time()
         train_loss = train_one_epoch(model, train_loader, optimizer, loss_fn, device)
         probs, labels = predict_probs(model, val_loader, device)
         val_loss = F.binary_cross_entropy(probs, labels).item()
         record = {"epoch": epoch + 1, "train_loss": round(train_loss, 4),
-                  "val_loss": round(val_loss, 4)}
+                  "val_loss": round(val_loss, 4), "seconds": round(time.time() - t0)}
         print(record)
         with open(out / "log.jsonl", "a") as f:
             f.write(json.dumps(record) + "\n")
+        save_weights(out / f"weights_epoch{epoch + 1:02d}.pt", model)
         save_checkpoint(out / "last.pt", model, optimizer, epoch + 1)
     return out
 

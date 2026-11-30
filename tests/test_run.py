@@ -74,3 +74,9 @@ def test_trim_log_skips_half_written_line(tmp_path):
     log.write_text('{"epoch": 1}\n{"epoch": 2}\n{"epo')
     trim_log(log, 1)
     assert log.read_text() == '{"epoch": 1}\n'
+
+def test_run_saves_weights_each_epoch_and_times(fake_nih, tmp_path):
+    out = run_training(config_for(fake_nih, tmp_path))
+    assert (out / "weights_epoch01.pt").exists() and (out / "weights_epoch02.pt").exists()
+    first = json.loads((out / "log.jsonl").read_text().splitlines()[0])
+    assert first["seconds"] >= 0
