@@ -1,7 +1,7 @@
 """Resize every image once, so training doesn't decode 1024x1024 PNGs each epoch."""
 
 import shutil
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image
@@ -42,3 +42,28 @@ def prepare_dataset(src_root, dst_root, size=256, workers=4):
         return sum(map(resize_one, srcs, dsts, sizes))
     with ProcessPoolExecutor(max_workers=workers) as pool:
         return sum(pool.map(resize_one, srcs, dsts, sizes, chunksize=64))
+
+def copy_dataset(src_root, dst_root, threads=32):
+    """Copy the metadata and all images to dst_root (for example local disk), in parallel.
+
+    Skips images already copied, so a rerun only finishes the rest.
+    Returns how many images were copied.
+    """
+    src_root, dst_root = Path(src_root), Path(dst_root)
+    (dst_root / "images").mkdir(parents=True, exist_ok=True)
+    for name in METADATA_FILES:
+        shutil.copyfile(src_root / name, dst_root / name)
+    paths = index_images(src_root)
+
+    def copy_one(item):
+        name, src = item
+        dst = dst_root / "images" / name
+        if dst.exists():
+            return False
+        tmp = dst.with_name(dst.name + ".tmp")
+        shutil.copyfile(src, tmp)
+        tmp.replace(dst)                 # never leave a half-copied file
+        return True
+
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        return sum(pool.map(copy_one, paths.items()))
