@@ -30,3 +30,11 @@ def load_checkpoint(path, model, optimizer=None, map_location="cpu"):
     if optimizer is not None:
         optimizer.load_state_dict(state["optimizer"])
     return state["epoch"]
+
+def save_weights(path, model):
+    """Save only the model weights, for evaluating a chosen epoch later. Atomic."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    torch.save(model.state_dict(), tmp)
+    os.replace(tmp, path)

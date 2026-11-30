@@ -2,7 +2,9 @@ import pytest
 import torch
 import torch.nn as nn
 
-from daignostic.checkpoint import load_checkpoint, save_checkpoint
+from pathlib import Path
+
+from daignostic.checkpoint import load_checkpoint, save_checkpoint, save_weights
 from daignostic.config import TrainConfig, load_config, save_config
 from daignostic.reproducibility import set_seed
 
@@ -58,3 +60,18 @@ def test_no_temp_file_left_behind(tmp_path):
     model, opt = make_model_and_opt()
     save_checkpoint(tmp_path / "last.pt", model, opt, epoch=1)
     assert [p.name for p in tmp_path.iterdir()] == ["last.pt"]
+
+def test_save_weights_loads_back(tmp_path):
+    model, _ = make_model_and_opt()
+    save_weights(tmp_path / "w.pt", model)
+    new_model, _ = make_model_and_opt()
+    new_model.load_state_dict(torch.load(tmp_path / "w.pt"))
+    assert torch.equal(model.weight, new_model.weight)
+    assert [p.name for p in tmp_path.iterdir()] == ["w.pt"]
+
+
+def test_every_repo_config_loads():
+    configs = sorted((Path(__file__).parents[1] / "configs").glob("*.json"))
+    assert configs                                  # at least one exists
+    for path in configs:
+        load_config(path)                           # a typo in any key would raise
