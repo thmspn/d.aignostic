@@ -1,6 +1,8 @@
 from PIL import Image
 
 from daignostic.preprocess import prepare_dataset, resize_one
+from daignostic.preprocess import copy_dataset
+
 
 
 def make_src(tmp_path):
@@ -36,3 +38,13 @@ def test_prepare_dataset_layout_and_resume(tmp_path):
     assert sorted(p.name for p in (dst / "images").iterdir()) == ["0.png", "1.png", "2.png"]
     assert (dst / "Data_Entry_2017.csv").exists()
     assert prepare_dataset(src, dst, size=32, workers=1) == 0   # rerun: nothing to do
+
+def test_copy_dataset_copies_and_resumes(tmp_path):
+    src = make_src(tmp_path)
+    dst = tmp_path / "local"
+    assert copy_dataset(src, dst, threads=4) == 3
+    assert sorted(p.name for p in (dst / "images").iterdir()) == ["0.png", "1.png", "2.png"]
+    original = (src / "images_001" / "images" / "1.png").read_bytes()
+    assert (dst / "images" / "1.png").read_bytes() == original
+    assert (dst / "test_list.txt").exists()
+    assert copy_dataset(src, dst, threads=4) == 0     # rerun: nothing left to copy
