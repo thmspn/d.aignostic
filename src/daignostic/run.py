@@ -22,7 +22,30 @@ from daignostic.splits import make_splits, read_image_list
 from daignostic.train import compute_pos_weight, predict_probs, train_one_epoch
 
 
+def build_frames(config):
+    """Return (paths, train_df, val_df, test_df) for this config."""
+    root = Path(config.data_root)
+    df = pd.read_csv(root / "Data_Entry_2017.csv")
+    paths = index_images(root)
+    df = df[df["Image Index"].isin(paths)]          # only images that exist here
+    if df.empty:
+        raise ValueError(f"No images found under {root}")
+    train_df, val_df, test_df = make_splits(
+        df,
+        read_image_list(root / "train_val_list.txt"),
+        read_image_list(root / "test_list.txt"),
+        config.val_fraction,
+        config.seed,
+    )
+    if config.max_images is not None:
+        train_df = train_df.head(config.max_images)
+        val_df = val_df.head(config.max_images)
+    return paths, train_df, val_df, test_df
+
+
 def build_loaders(config):
+    paths, train_df, val_df, _test_df = build_frames(config)   # test: never used in training
+    transform = get_transform(config.image_size)
     root = Path(config.data_root)
     df = pd.read_csv(root / "Data_Entry_2017.csv")
     paths = index_images(root)
