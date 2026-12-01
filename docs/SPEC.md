@@ -100,6 +100,7 @@ Data handling:
 - Smoke test (2,000 images): loading 0.56 s per batch vs GPU 0.32 s per batch, so loading was the bottleneck.
 - Preprocessing: every image converted to grayscale and resized once to 256x256 (bilinear, Pillow), saved as PNG; training then resizes to 224x224. Kaggle notebook "d.aignostic preprocess 256", Each Kaggle session copies the 256 dataset to local disk first (copy_dataset, 32 threads); loading 0.062 s/batch vs GPU 0.32 s/batch. 2026-11-29.
 
+
 ## 8. Calibration and uncertainty
 
 - Temperature scaling fit on ChestX-ray14 validation data only (never test or VinDr).
@@ -180,3 +181,5 @@ Draft only; fields may change as the classifier is built.
   - 2026-11-03: filled ChestX-ray14 mapping status and split facts from the metadata (sections 3, 4, 5, 5.1);
     added H5, metric notes, and limitations. No model results exist yet; H1 to H4 unchanged.
     - 2026-11-29: added Kaggle environment facts, smoke-test timing, and the one-time 256x256 preprocessing step (sections 5.1, 7). No model results exist yet.
+    - 2026-11-30: goal changed to building the best possible model; cross-hospital research question optional.
+    - 2026-11-30: seed-0 baseline: best val macro AUROC 0.823 (epoch 3; epochs 3–5 tied); results/ holds per-epoch and CI tables. Test set untouched
