@@ -8,47 +8,49 @@ from daignostic.labels import FINDINGS
 SCHEMA_VERSION = "0.1"
 DISCLAIMER = "Educational prototype. Not a diagnosis."
 LIKELY_AT = 0.5
+DEFAULT_K = 2.0
 
 
-def low_threshold(probs, labels, sensitivity=0.95):
-    """Highest threshold that keeps `sensitivity` of the positives at or above it."""
-    positives = np.sort(np.asarray(probs, dtype=float)[np.asarray(labels, dtype=bool)])
-    if len(positives) == 0:
-        return 0.0
-    k = int(np.floor((1 - sensitivity) * len(positives) + 1e-9))   # positives allowed below
-    return float(positives[k])
+def fit_bands(labels, k=DEFAULT_K, high=LIKELY_AT):
+    """'possible' starts at k times each finding's prevalence (capped at `high`).
 
-
-def fit_bands(probs, labels, sensitivity=0.95, high=LIKELY_AT):
-    return {name: {"low": low_threshold(probs[:, i], labels[:, i], sensitivity), "high": high}
-            for i, name in enumerate(FINDINGS)}
+    Fit on the same data the calibrator was fit on, so prevalence matches its probabilities.
+    """
+    prevalence = np.asarray(labels, dtype=float).mean(axis=0)
+    bands = {}
+    for i, name in enumerate(FINDINGS):
+        low = k * prevalence[i] if prevalence[i] > 0 else high   # no positives: never "possible"
+        bands[name] = {"prevalence": float(prevalence[i]), "low": float(min(low, high)),
+                       "high": high}
+    return bands
 
 
 def status_for(p, band):
-    high = band["high"]
-    low = min(band["low"], high)          # if low ends up above high, there is no "not sure" band
-    if p >= high:
+    if p >= band["high"]:
         return "likely"
-    if p < low:
-        return "unlikely"
-    return "not sure"
+    if p >= band["low"]:
+        return "possible"
+    return "unlikely"
 
 
 def overall_status(statuses):
     if "likely" in statuses:
         return "findings_detected"
-    if "not sure" in statuses:
-        return "uncertain"
+    if "possible" in statuses:
+        return "possible_findings"
     return "none_of_seven_detected"
-
 
 def build_summary(probs, bands, model_info, heatmap_regions=None):
     """The structured summary from SPEC section 9. The chat sees only this."""
     findings = []
     for i, name in enumerate(FINDINGS):
         p = float(probs[i])
+        band = bands[name]
         findings.append({"name": name, "probability": round(p, 3),
-                         "status": status_for(p, bands[name]),
+                         "status": status_for(p, band),
+                         "usual_rate": round(band["prevalence"], 3),
+                         "times_usual_rate": round(p / band["prevalence"], 1)
+                                             if band["prevalence"] > 0 else None,
                          "heatmap_region": (heatmap_regions or {}).get(name)})
     return {"schema_version": SCHEMA_VERSION,
             "overall": {"status": overall_status([f["status"] for f in findings])},
