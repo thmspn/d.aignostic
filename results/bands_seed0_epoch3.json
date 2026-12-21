@@ -1,0 +1,43 @@
+{
+  "rule": "likely if p >= 0.5; possible if p >= 2 x validation prevalence; else unlikely",
+  "run": "densenet_seed0",
+  "epoch": 3,
+  "k": 2,
+  "bands": {
+    "Cardiomegaly": {
+      "prevalence": 0.017825311942959002,
+      "low": 0.035650623885918005,
+      "high": 0.5
+    },
+    "Pneumothorax": {
+      "prevalence": 0.033630421865715986,
+      "low": 0.06726084373143197,
+      "high": 0.5
+    },
+    "Pleural effusion": {
+      "prevalence": 0.10041592394533572,
+      "low": 0.20083184789067143,
+      "high": 0.5
+    },
+    "Atelectasis": {
+      "prevalence": 0.09708853238265003,
+      "low": 0.19417706476530006,
+      "high": 0.5
+    },
+    "Consolidation": {
+      "prevalence": 0.03291740938799762,
+      "low": 0.06583481877599524,
+      "high": 0.5
+    },
+    "Pneumonia": {
+      "prevalence": 0.009982174688057042,
+      "low": 0.019964349376114084,
+      "high": 0.5
+    },
+    "Nodule/Mass": {
+      "prevalence": 0.09994058229352347,
+      "low": 0.19988116458704694,
+      "high": 0.5
+    }
+  }
+}
