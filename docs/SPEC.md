@@ -78,7 +78,7 @@ Data handling:
 ## 6. Metrics
 
 - Discrimination: per-finding AUROC with bootstrap 95% confidence intervals. Macro average reported, never alone.
-- Calibration: ECE (bin count TBD) and reliability diagrams, per finding, before and after temperature scaling.
+- Calibration: ECE (15 equal-width bins) and reliability diagrams, per finding, before and after temperature scaling.
 - Heatmap quality: overlap between thresholded Grad-CAM and VinDr boxes (IoU; alternative: whether the peak
   falls inside the box), for local-label findings on images positive for that finding. Pneumonia excluded.
 - Seeds: 3 seeds for headline results; report mean and spread.
@@ -103,7 +103,7 @@ Data handling:
 
 ## 8. Calibration and uncertainty
 
-- Temperature scaling fit on ChestX-ray14 validation data only (never test or VinDr).
+- Platt scaling (per finding) fit on ChestX-ray14 validation data only (never test or VinDr).
 - Each finding gets a calibrated probability p.
 - "Not sure" is defined as p inside an uncertainty band [t_low, t_high]. Confident negatives (p near 0) and
   confident positives (p near 1) are not "not sure". Band edges are set from validation data (TBD).
@@ -183,3 +183,4 @@ Draft only; fields may change as the classifier is built.
     - 2026-11-29: added Kaggle environment facts, smoke-test timing, and the one-time 256x256 preprocessing step (sections 5.1, 7). No model results exist yet.
     - 2026-11-30: goal changed to building the best possible model; cross-hospital research question optional.
     - 2026-11-30: seed-0 baseline: best val macro AUROC 0.823 (epoch 3; epochs 3–5 tied); results/ holds per-epoch and CI tables. Test set untouched
+    - 2026-12-02: calibration method changed from temperature to Platt scaling (per finding): pos_weight shifts logits by about ln(w), which temperature cannot remove. Half-B validation ECE (15 bins): raw 0.19–0.38, temperature 0.20–0.38, Platt 0.001–0.017; AUROC unchanged. Fitted b within about 0.2 of −ln(pos_weight).
