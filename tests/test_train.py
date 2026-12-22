@@ -1,8 +1,10 @@
+import pytest
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 
-from daignostic.train import compute_pos_weight, predict_probs, train_one_epoch
+from daignostic.train import (MaskedBCEWithLogits, compute_pos_weight, lr_factor, predict_probs,
+                              train_one_epoch)
 
 
 def tiny_setup(n=16, seed=0):
@@ -51,4 +53,46 @@ def test_predict_probs_uses_eval_mode():
     model, loader = tiny_setup()
     model.train()
     predict_probs(model, loader)
-    assert model.training is False 
+    assert model.training is False
+
+
+def test_pos_weight_skips_ignored_and_power_softens():
+    labels = torch.tensor([[1.0], [0.0], [0.0], [0.0], [0.0], [-1.0], [-1.0]])
+    assert compute_pos_weight(labels).item() == 4.0              # 4 negatives / 1 positive
+    assert compute_pos_weight(labels, power=0.5).item() == 2.0
+    assert compute_pos_weight(labels, power=0).item() == 1.0
+
+
+def test_masked_loss_matches_plain_loss_when_nothing_is_ignored():
+    torch.manual_seed(0)
+    logits, targets = torch.randn(6, 7), (torch.rand(6, 7) > 0.5).float()
+    weight = torch.full((7,), 3.0)
+    plain = nn.BCEWithLogitsLoss(pos_weight=weight)(logits, targets)
+    assert torch.allclose(plain, MaskedBCEWithLogits(weight)(logits, targets))
+
+
+def test_ignored_entry_changes_neither_loss_nor_gradient():
+    torch.manual_seed(0)
+    logits, targets = torch.randn(4, 7, requires_grad=True), (torch.rand(4, 7) > 0.5).float()
+    targets[0, 2] = -1.0
+    MaskedBCEWithLogits()(logits, targets).backward()
+    assert logits.grad[0, 2] == 0 and (logits.grad != 0).sum() == 27
+
+
+def test_all_ignored_batch_gives_zero_not_nan():
+    assert MaskedBCEWithLogits()(torch.randn(2, 7), torch.full((2, 7), -1.0)).item() == 0
+
+
+def test_cosine_schedule_warms_up_then_decays():
+    factors = [lr_factor(s, 100, "cosine") for s in range(100)]
+    assert factors[0] == pytest.approx(0.2) and max(factors) == 1.0
+    assert factors[5:] == sorted(factors[5:], reverse=True) and factors[-1] < 0.01
+    assert lr_factor(50, 100) == 1.0
+
+
+def test_nan_loss_stops_training():
+    model, loader = tiny_setup()
+    model[1].weight.data.fill_(float("nan"))
+    with pytest.raises(RuntimeError):
+        train_one_epoch(model, loader, torch.optim.SGD(model.parameters(), lr=0.1),
+                        MaskedBCEWithLogits())

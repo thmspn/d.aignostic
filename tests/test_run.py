@@ -1,11 +1,12 @@
 import json
 
 import pytest
+import torch
 from PIL import Image
 
 from daignostic.config import TrainConfig
 from daignostic.dataset import get_transform
-from daignostic.run import run_training, trim_log
+from daignostic.run import build_frames, run_training, trim_log
 
 def config_for(root, tmp_path, **changes):
     settings = dict(epochs=2, batch_size=4, image_size=32, pretrained=False,
@@ -59,3 +60,46 @@ def test_run_saves_weights_each_epoch_and_times(fake_nih, tmp_path):
     assert (out / "weights_epoch01.pt").exists() and (out / "weights_epoch02.pt").exists()
     first = json.loads((out / "log.jsonl").read_text().splitlines()[0])
     assert first["seconds"] >= 0
+
+
+def test_changing_seed_keeps_the_same_validation_patients(fake_nih, tmp_path):
+    val = [set(build_frames(config_for(fake_nih, tmp_path, seed=s))[2]["Patient ID"]) for s in range(3)]
+    assert val[0] == val[1] == val[2]
+
+
+@pytest.mark.parametrize("extra", [{}, {"schedule": "cosine", "augment": True, "weight_decay": 0.01}])
+def test_resumed_run_equals_uninterrupted_run(fake_nih, tmp_path, monkeypatch, extra):
+    full = run_training(config_for(fake_nih, tmp_path, output_dir=str(tmp_path / "full"), **extra))
+    config = config_for(fake_nih, tmp_path, output_dir=str(tmp_path / "cut"), **extra)
+
+    import daignostic.run as run
+    real, calls = run.train_one_epoch, []
+
+    def cut_off_in_second_epoch(*args):
+        calls.append(1)
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        return real(*args)
+
+    monkeypatch.setattr(run, "train_one_epoch", cut_off_in_second_epoch)
+    with pytest.raises(KeyboardInterrupt):
+        run_training(config)
+    monkeypatch.setattr(run, "train_one_epoch", real)
+    cut = run_training(config)
+
+    a, b = (torch.load(d / "weights_epoch02.pt") for d in (full, cut))
+    assert all(torch.equal(a[key], b[key]) for key in a)
+
+
+def test_log_records_validation_auroc(fake_nih, tmp_path):
+    out = run_training(config_for(fake_nih, tmp_path, epochs=1))
+    record = json.loads((out / "log.jsonl").read_text())
+    assert "val_macro_auroc" in record and len(record["val_auroc"]) == 7
+
+
+def test_old_config_files_still_load(tmp_path):
+    from daignostic.config import load_config
+    path = tmp_path / "old.json"
+    path.write_text('{"seed": 0, "epochs": 10}')
+    config = load_config(path)
+    assert (config.split_seed, config.augment, config.amp, config.pos_weight_power) == (0, False, False, 1.0)

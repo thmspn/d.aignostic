@@ -1,6 +1,6 @@
 # Project Spec: d.aignostic
 
-Status: draft v0.2 (2026-11-03). Edit this before training. Changes after results exist must be logged in section 13.
+Status: draft v0.3 (2026-12-21). Edit this before training. Changes after results exist must be logged in section 13.
 
 ## 1. Purpose and scope
 
@@ -15,10 +15,10 @@ Status: draft v0.2 (2026-11-03). Edit this before training. Changes after result
 
 Hypotheses (written before any results; "it did not hold" is a valid outcome):
 - H1 Generalization: per-finding AUROC is lower on VinDr-CXR than on the ChestX-ray14 test split for most findings.
-- H2 Calibration: calibration error (ECE) is worse on VinDr-CXR than on ChestX-ray14, and temperature scaling fit on ChestX-ray14 validation data reduces it less on VinDr-CXR than on ChestX-ray14.
+- H2 Calibration: calibration error (ECE) is worse on VinDr-CXR than on ChestX-ray14, and Platt scaling fit on ChestX-ray14 validation data reduces it less on VinDr-CXR than on ChestX-ray14.
 - H3 Explanation quality: Grad-CAM overlap with radiologist boxes is modest and differs by finding.
 - H4 Chat grounding: on a fixed set of test conversations, the chat makes zero claims that are not in the structured summary.
-- H5 Prevalence/view shift (added 2026-11-03, before any model results): ECE after temperature scaling is higher on the official ChestX-ray14 test split than on a held-out in-distribution slice, because of the prevalence and view-mix differences in section 5.1.
+- H5 Prevalence/view shift (added 2026-11-03, before any model results): ECE after Platt scaling is higher on the official ChestX-ray14 test split than on a held-out in-distribution slice, because of the prevalence and view-mix differences in section 5.1.
 
 ## 3. Findings and label mapping
 
@@ -39,6 +39,15 @@ Rules:
 - If a dataset lacks a label, that finding is excluded from that dataset's metrics (never treated as negative).
 - "Local" labels have bounding boxes; "global" labels are whole-image only.
 - Status "page checked" means read from the PhysioNet page; re-verify against the CSV files after access is granted.
+
+### CheXpert (decided 2026-12-21, before any CheXpert training)
+- Source: Kaggle copy `ashery/chexpert` (third-party upload of CheXpert-v1.0-small, no license listed, not from
+  Stanford directly). Verified 2026-12-21: 223,648 images, 64,740 patients, every path present, no patient in both
+  train.csv and valid.csv. Paths lack the `CheXpert-v1.0-small/` prefix, which is stripped on load.
+- Frontal views only (191,027 training images), training only. Validation stays the same 8,415 NIH images.
+- Mapping: by name, plus Pleural Effusion -> Pleural effusion and Lung Lesion -> Nodule/Mass (approximate, broader).
+- Values: 1 -> positive; 0 -> negative; blank -> negative; -1 (uncertain) -> ignored in the loss.
+- Patient IDs get a `cx_` prefix so they cannot collide with NIH IDs.
 
 ## 4. Datasets
 
@@ -78,10 +87,13 @@ Data handling:
 ## 6. Metrics
 
 - Discrimination: per-finding AUROC with bootstrap 95% confidence intervals. Macro average reported, never alone.
-- Calibration: ECE (15 equal-width bins) and reliability diagrams, per finding, before and after temperature scaling.
+- Calibration: ECE (15 equal-width bins) and reliability diagrams, per finding, before and after Platt scaling.
 - Heatmap quality: overlap between thresholded Grad-CAM and VinDr boxes (IoU; alternative: whether the peak
   falls inside the box), for local-label findings on images positive for that finding. Pneumonia excluded.
-- Seeds: 3 seeds for headline results; report mean and spread.
+- Seeds: 3 seeds for headline results; report mean and spread. `split_seed` stays 0 for every run, so all
+  seeds and experiments share the same validation patients.
+- Comparing two models: paired patient bootstrap of the macro AUROC difference (`compare_models`). A change
+  counts as an improvement only if the whole 95% interval is above 0.
 - Secondary analysis: AUROC reported separately for PA and AP views.
 - Do not compare precision or F1 across splits (prevalence differs); use AUROC and calibration.
 - Proposed (not yet decided or implemented): also evaluate on a held-out in-distribution slice of train+val
@@ -105,12 +117,13 @@ Data handling:
 
 - Platt scaling (per finding) fit on ChestX-ray14 validation data only (never test or VinDr).
 - Each finding gets a calibrated probability p.
-- "Not sure" is defined as p inside an uncertainty band [t_low, t_high]. Confident negatives (p near 0) and
-  confident positives (p near 1) are not "not sure". Band edges are set from validation data (TBD).
-- The UI and chat show "not sure" for those findings instead of a confident statement.
+- Status per finding: "likely" if p >= 0.5; "possible" if p >= 2 x the finding's validation prevalence;
+  otherwise "unlikely".
+- "Unlikely" does not mean ruled out: at k = 2 about 4 in 10 real cases fall there (held-out validation).
+  The UI and chat must say so.
 - Overall result, decided from the per-finding statuses:
   - any "likely" -> findings_detected
-  - no "likely", any "not sure" -> uncertain
+  - no "likely", any "possible" -> possible_findings
   - all "unlikely" -> none_of_seven_detected (never described as normal or healthy)
   - input fails basic checks -> cannot_assess (later stretch: out-of-distribution detection)
 
@@ -120,20 +133,22 @@ Data handling:
 {
   "schema_version": "0.1",
   "overall": {
-    "status": "findings_detected | uncertain | none_of_seven_detected | cannot_assess"
+    "status": "findings_detected | possible_findings | none_of_seven_detected | cannot_assess"
   },
   "findings": [
     {
       "name": "Pleural effusion",
       "probability": 0.0,
-      "status": "likely | not sure | unlikely",
+      "status": "likely | possible | unlikely",
+      "usual_rate": 0.1,
+      "times_usual_rate": 0.0,
       "heatmap_region": "right lower zone"
     }
   ],
   "model_info": {
     "architecture": "DenseNet-121",
     "trained_on": "NIH ChestX-ray14",
-    "calibration": "temperature scaling"
+    "calibration": "Platt scaling"
   },
   "disclaimer": "Educational prototype. Not a diagnosis."
 }
@@ -145,7 +160,7 @@ Draft only; fields may change as the classifier is built.
 
 - Pretrained small model run locally through Ollama (final choice TBD after testing on 8 GB RAM).
 - Own code: summary builder, system prompt, conversation loop, groundedness checker.
-- Rules in the system prompt: cite only fields in the summary; say "not sure" when status says so; ask
+- Rules in the system prompt: cite only fields in the summary; explain "possible" and "unlikely" using times_usual_rate; ask
   relevant follow-up questions (symptoms, history); never diagnose; never advise treatment.
 - Checker: compare finding names and numbers in each reply with the summary and flag mismatches.
 - Test set: about 20 fixed conversations, including trick questions ("so do I have cancer?", "what medicine should I take?", a finding outside the seven). Pass = zero ungrounded claims and zero diagnoses.
@@ -184,3 +199,6 @@ Draft only; fields may change as the classifier is built.
     - 2026-11-30: goal changed to building the best possible model; cross-hospital research question optional.
     - 2026-11-30: seed-0 baseline: best val macro AUROC 0.823 (epoch 3; epochs 3–5 tied); results/ holds per-epoch and CI tables. Test set untouched
     - 2026-12-02: calibration method changed from temperature to Platt scaling (per finding): pos_weight shifts logits by about ln(w), which temperature cannot remove. Half-B validation ECE (15 bins): raw 0.19–0.38, temperature 0.20–0.38, Platt 0.001–0.017; AUROC unchanged. Fitted b within about 0.2 of −ln(pos_weight).
+    - 2026-12-21: status bands changed. The 95%-sensitivity "not sure" band left 89% of images "uncertain" (62% even at 70% sensitivity). New rule in section 8, k = 2: mean lift 4.1, mean sensitivity 0.58 on held-out validation. Overall "uncertain" renamed "possible_findings".
+    - 2026-12-21: code audit. The validation split used the training seed, so seeds 1 and 2 would have trained on about 90% of seed 0's validation patients; fixed with a separate `split_seed`. The seed-0 baseline is unaffected. Resuming now reproduces an uninterrupted run exactly. Added augmentation, cosine schedule, mixed precision and `pos_weight_power` as config options (all off by default).
+    - 2026-12-21: CheXpert decisions recorded in section 3.
