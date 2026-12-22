@@ -19,9 +19,16 @@ def index_images(root):
     return {p.name: p for p in Path(root).rglob("*.png")}
 
 
-def get_transform(image_size=IMAGE_SIZE):
+def get_transform(image_size=IMAGE_SIZE, augment=False):
+    """augment=True is for TRAINING only. No left-right flip: the heart belongs on one side."""
+    random_changes = [
+        transforms.RandomAffine(degrees=7, translate=(0.05, 0.05), scale=(0.95, 1.1),
+                                interpolation=transforms.InterpolationMode.BILINEAR),
+        transforms.ColorJitter(brightness=0.15, contrast=0.15),
+    ] if augment else []
     return transforms.Compose([
         transforms.Resize((image_size, image_size)),
+        *random_changes,
         transforms.ToTensor(),
         transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD),
     ])

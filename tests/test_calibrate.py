@@ -46,3 +46,8 @@ def test_identity_calibrator_changes_nothing():
     probs = np.full((3, 7), 0.3)
     same = apply_calibrator(probs, {name: (1.0, 0.0) for name in FINDINGS})
     assert np.allclose(same, probs)
+
+
+def test_calibration_refuses_a_single_class():
+    with pytest.raises(ValueError):
+        fit_scaling(np.array([0.1, 0.2, 0.3]), np.zeros(3))

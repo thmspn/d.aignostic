@@ -3,7 +3,7 @@ import json
 import numpy as np
 
 from daignostic.labels import FINDINGS
-from daignostic.summary import build_summary, fit_bands, overall_status, status_for
+from daignostic.summary import band_report, build_summary, fit_bands, overall_status, status_for
 
 
 def labels_with(positives_per_finding, n=10):
@@ -54,3 +54,11 @@ def test_summary_shape_and_never_says_normal():
     assert [f["name"] for f in summary["findings"]] == FINDINGS
     text = json.dumps(summary).lower()
     assert "normal" not in text and "healthy" not in text
+
+
+def test_band_report_shares_add_up_to_one():
+    rng = np.random.default_rng(0)
+    labels = (rng.random((500, 7)) < 0.1).astype(float)
+    report = band_report(rng.random((500, 7)), labels, fit_bands(labels))
+    assert np.allclose(report["unlikely"] + report["possible"] + report["likely"], 1.0)
+    assert (report["possible"] > 0).all()
