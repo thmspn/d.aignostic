@@ -24,6 +24,8 @@ def fit_scaling(logits, labels, fit_bias=True, steps=50):
     """
     z = np.asarray(logits, dtype=float)
     y = np.asarray(labels, dtype=float)
+    if y.min() == y.max():
+        raise ValueError("Calibration needs both positive and negative examples")
     X = np.column_stack([z, np.ones_like(z)]) if fit_bias else z[:, None]
     w = np.zeros(X.shape[1])
     for _ in range(steps):

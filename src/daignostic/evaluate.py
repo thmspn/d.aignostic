@@ -7,50 +7,11 @@ import pandas as pd
 import torch
 from torch.utils.data import DataLoader
 
+from daignostic.calibrate import sigmoid, to_logits
 from daignostic.dataset import ChestXrayDataset, get_transform
-from daignostic.labels import FINDINGS
+from daignostic.metrics import auroc, bootstrap_auroc_ci, compare_models, per_finding_auroc  # noqa: F401
 from daignostic.run import build_frames
 from daignostic.train import predict_probs
-
-
-def average_ranks(values):
-    """1-based ranks; tied values share the average of their ranks."""
-    _, inverse, counts = np.unique(np.asarray(values, dtype=float),
-                                   return_inverse=True, return_counts=True)
-    ends = np.cumsum(counts)
-    starts = ends - counts + 1
-    return ((starts + ends) / 2)[inverse]
-
-
-def auroc(labels, scores):
-    """P(random positive scores above random negative); ties count half. NaN if one class is missing."""
-    labels = np.asarray(labels, dtype=bool)
-    n_pos = int(labels.sum())
-    n_neg = len(labels) - n_pos
-    if n_pos == 0 or n_neg == 0:
-        return float("nan")
-    ranks = average_ranks(scores)
-    return float((ranks[labels].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
-
-
-def per_finding_auroc(probs, labels):
-    return {name: auroc(labels[:, i], probs[:, i]) for i, name in enumerate(FINDINGS)}
-
-
-def bootstrap_auroc_ci(labels, scores, groups, n_boot=1000, seed=0):
-    """95% CI for AUROC, resampling PATIENTS (a patient's images stay together)."""
-    labels, scores = np.asarray(labels), np.asarray(scores)
-    _, inverse = np.unique(np.asarray(groups), return_inverse=True)
-    order = np.argsort(inverse, kind="stable")
-    members = np.split(order, np.cumsum(np.bincount(inverse))[:-1])   # image indices per patient
-    rng = np.random.default_rng(seed)
-    values = []
-    for _ in range(n_boot):
-        picked = rng.integers(0, len(members), len(members))
-        idx = np.concatenate([members[g] for g in picked])
-        values.append(auroc(labels[idx], scores[idx]))
-    low, high = np.nanpercentile(values, [2.5, 97.5])
-    return float(low), float(high)
 
 
 def make_val_loader(config, batch_size=64):
@@ -77,3 +38,12 @@ def evaluate_epochs(model, run_dir, epochs, loader, device):
         aucs = per_finding_auroc(probs, labels)
         rows.append({"epoch": epoch, **aucs, "macro": float(np.nanmean(list(aucs.values())))})
     return pd.DataFrame(rows)
+
+
+def predict_average(model, run_dir, epochs, loader, device):
+    """Average the raw scores (logits) of several saved epochs: a free ensemble."""
+    logits = []
+    for epoch in epochs:
+        probs, labels = predict_epoch(model, run_dir, epoch, loader, device)
+        logits.append(to_logits(probs))
+    return sigmoid(np.mean(logits, axis=0)), labels

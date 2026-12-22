@@ -23,12 +23,14 @@ def save_checkpoint(path, model, optimizer, epoch, extra=None):
     os.replace(tmp, path)           # rename: a cut-off never leaves a half-written file
 
 
-def load_checkpoint(path, model, optimizer=None, map_location="cpu"):
-    """Load weights (and optimizer state) in place. Returns the saved epoch."""
+def load_checkpoint(path, model, optimizer=None, map_location="cpu", scaler=None):
+    """Load weights (and optimizer / mixed-precision state) in place. Returns the saved epoch."""
     state = torch.load(path, map_location=map_location)
     model.load_state_dict(state["model"])
     if optimizer is not None:
         optimizer.load_state_dict(state["optimizer"])
+    if scaler is not None and "scaler" in state["extra"]:
+        scaler.load_state_dict(state["extra"]["scaler"])
     return state["epoch"]
 
 def save_weights(path, model):
