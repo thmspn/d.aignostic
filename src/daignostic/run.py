@@ -9,13 +9,14 @@ from pathlib import Path
 import pandas as pd
 import torch
 import torch.nn.functional as F
-from torch.utils.data import DataLoader
+from torch.utils.data import ConcatDataset, DataLoader
 
 from daignostic.checkpoint import load_checkpoint, save_checkpoint, save_weights
 from daignostic.config import load_config, save_config
-from daignostic.dataset import ChestXrayDataset, get_transform, index_images
+from daignostic.dataset import CheXpertDataset, ChestXrayDataset, get_transform, index_images
 from daignostic.metrics import macro, per_finding_auroc
 from daignostic.model import build_model
+from daignostic.preprocess import CHEXPERT_LABELS
 from daignostic.reproducibility import set_seed
 from daignostic.splits import make_splits, read_image_list
 from daignostic.train import (MaskedBCEWithLogits, compute_pos_weight, lr_factor, predict_probs,
@@ -43,15 +44,31 @@ def build_frames(config):
     return paths, train_df, val_df, test_df
 
 
+def load_chexpert(config, transform):
+    """Prepared CheXpert images as extra training data. Validation and test stay NIH only."""
+    root = Path(config.chexpert_root)
+    df = pd.read_csv(root / CHEXPERT_LABELS)
+    if config.max_images is not None:
+        df = df.head(config.max_images)
+    return CheXpertDataset(df, index_images(root), transform)
+
+
 def build_loaders(config):
     paths, train_df, val_df, _test_df = build_frames(config)   # test: never used in training
-    train_ds = ChestXrayDataset(train_df, paths, get_transform(config.image_size, config.augment))
+    train_transform = get_transform(config.image_size, config.augment)
+    train_ds = ChestXrayDataset(train_df, paths, train_transform)
+    train_labels = train_ds.labels
     val_ds = ChestXrayDataset(val_df, paths, get_transform(config.image_size))
+    if config.chexpert_root is not None:
+        extra = load_chexpert(config, train_transform)
+        train_ds = ConcatDataset([train_ds, extra])
+        train_labels = torch.cat([train_labels, extra.labels])
+    print(f"Training images: {len(train_ds):,}  validation images: {len(val_ds):,}")
     common = {"num_workers": config.num_workers, "pin_memory": torch.cuda.is_available()}
     train_loader = DataLoader(train_ds, batch_size=config.batch_size, shuffle=True,
                               drop_last=True, **common)
     val_loader = DataLoader(val_ds, batch_size=config.batch_size, shuffle=False, **common)
-    return train_loader, val_loader, train_ds.labels
+    return train_loader, val_loader, train_labels
 
 
 def trim_log(log_path, last_epoch):

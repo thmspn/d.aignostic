@@ -48,6 +48,9 @@ Rules:
 - Mapping: by name, plus Pleural Effusion -> Pleural effusion and Lung Lesion -> Nodule/Mass (approximate, broader).
 - Values: 1 -> positive; 0 -> negative; blank -> negative; -1 (uncertain) -> ignored in the loss.
 - Patient IDs get a `cx_` prefix so they cannot collide with NIH IDs.
+- Prepared with `prepare_chexpert`: frontal views, grayscale, 320x320 (bilinear, stretched to square), PNG, plus
+  `chexpert_labels.csv` with one column per finding. 320 is close to the source's shorter side, so nothing is upsampled much.
+- NIH is re-prepared at 320x320 with `prepare_dataset(size=320)`, because the 256 copy cannot support larger inputs.
 
 ## 4. Datasets
 
@@ -202,3 +205,5 @@ Draft only; fields may change as the classifier is built.
     - 2026-12-21: status bands changed. The 95%-sensitivity "not sure" band left 89% of images "uncertain" (62% even at 70% sensitivity). New rule in section 8, k = 2: mean lift 4.1, mean sensitivity 0.58 on held-out validation. Overall "uncertain" renamed "possible_findings".
     - 2026-12-21: code audit. The validation split used the training seed, so seeds 1 and 2 would have trained on about 90% of seed 0's validation patients; fixed with a separate `split_seed`. The seed-0 baseline is unaffected. Resuming now reproduces an uninterrupted run exactly. Added augmentation, cosine schedule, mixed precision and `pos_weight_power` as config options (all off by default).
     - 2026-12-21: CheXpert decisions recorded in section 3.
+    - 2026-12-22: averaging each run's top-3 epochs, validation macro AUROC: old recipe 0.837, v2 recipe 0.837, v2 without pos_weight 0.846 (paired 95% CI vs old +0.003 to +0.015). pos_weight dropped from here on; one seed so far. Epochs were chosen on the same validation set, so these are slightly optimistic. Test set untouched.
+    - 2026-12-22: next experiments, set before running. Each is compared with the v2 no-pos_weight seed-0 model: (a) NIH only at 320 px, (b) NIH + CheXpert at 224 px.

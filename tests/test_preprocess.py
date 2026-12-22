@@ -1,8 +1,10 @@
+import pandas as pd
+import pytest
 from PIL import Image
 
-from daignostic.preprocess import prepare_dataset, resize_one
-from daignostic.preprocess import copy_dataset
-
+from daignostic.labels import FINDINGS
+from daignostic.preprocess import (CHEXPERT_LABELS, chexpert_table, copy_dataset, prepare_chexpert,
+                                   prepare_dataset, resize_one)
 
 
 def make_src(tmp_path):
@@ -48,3 +50,33 @@ def test_copy_dataset_copies_and_resumes(tmp_path):
     assert (dst / "images" / "1.png").read_bytes() == original
     assert (dst / "test_list.txt").exists()
     assert copy_dataset(src, dst, threads=4) == 0     # rerun: nothing left to copy
+
+
+def test_chexpert_table_is_frontal_only_with_our_seven_targets(fake_chexpert):
+    table = chexpert_table(fake_chexpert / "train.csv")
+    assert len(table) == 5                                      # 5 lateral views dropped
+    assert table["Image Index"][0] == "cx_patient00001_study1_view1_frontal.png"
+    assert table["Patient ID"][0] == "cx_patient00001"
+    row = table.loc[0, FINDINGS]
+    assert row["Pleural effusion"] == 1 and row["Pneumonia"] == -1
+    assert row["Pneumothorax"] == 0 and row["Cardiomegaly"] == 0        # a 0 and a blank
+
+
+def test_chexpert_table_refuses_duplicate_names(fake_chexpert):
+    raw = pd.read_csv(fake_chexpert / "train.csv")
+    pd.concat([raw, raw]).to_csv(fake_chexpert / "train.csv", index=False)
+    with pytest.raises(ValueError):
+        chexpert_table(fake_chexpert / "train.csv")
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_prepare_chexpert_then_copy(fake_chexpert, tmp_path, workers):
+    small, local = tmp_path / "small", tmp_path / "local"
+    assert prepare_chexpert(fake_chexpert, small, size=16, workers=workers) == 5
+    assert prepare_chexpert(fake_chexpert, small, size=16, workers=workers) == 0     # rerun resumes
+    labels = pd.read_csv(small / CHEXPERT_LABELS)
+    assert set(labels["Image Index"]) == {p.name for p in (small / "images").iterdir()}
+    with Image.open(small / "images" / labels["Image Index"][0]) as img:
+        assert img.size == (16, 16) and img.mode == "L"
+    assert copy_dataset(small, local, threads=2, metadata=[CHEXPERT_LABELS]) == 5
+    assert (local / CHEXPERT_LABELS).exists()

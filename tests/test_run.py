@@ -6,7 +6,8 @@ from PIL import Image
 
 from daignostic.config import TrainConfig
 from daignostic.dataset import get_transform
-from daignostic.run import build_frames, run_training, trim_log
+from daignostic.preprocess import CHEXPERT_LABELS, prepare_chexpert
+from daignostic.run import build_frames, build_loaders, run_training, trim_log
 
 def config_for(root, tmp_path, **changes):
     settings = dict(epochs=2, batch_size=4, image_size=32, pretrained=False,
@@ -103,3 +104,34 @@ def test_old_config_files_still_load(tmp_path):
     path.write_text('{"seed": 0, "epochs": 10}')
     config = load_config(path)
     assert (config.split_seed, config.augment, config.amp, config.pos_weight_power) == (0, False, False, 1.0)
+
+
+@pytest.fixture
+def prepared_chexpert(fake_chexpert, tmp_path):
+    prepare_chexpert(fake_chexpert, tmp_path / "cx", size=32, workers=1)
+    return tmp_path / "cx"
+
+
+def test_chexpert_adds_training_images_and_leaves_validation_alone(fake_nih, prepared_chexpert, tmp_path):
+    train, val, labels = build_loaders(config_for(fake_nih, tmp_path))
+    train2, val2, labels2 = build_loaders(config_for(fake_nih, tmp_path,
+                                                     chexpert_root=str(prepared_chexpert)))
+    assert len(train2.dataset) == len(train.dataset) + 5
+    assert val2.dataset.paths == val.dataset.paths
+    assert len(labels2) == len(train2.dataset)
+    assert (labels2 == -1).sum() == 5 and (labels == -1).sum() == 0
+    assert all(torch.equal(train2.dataset[i][1], labels2[i]) for i in range(len(labels2)))
+
+
+def test_training_on_both_datasets_runs_end_to_end(fake_nih, prepared_chexpert, tmp_path):
+    out = run_training(config_for(fake_nih, tmp_path, epochs=1, pos_weight_power=0.0,
+                                  chexpert_root=str(prepared_chexpert)))
+    record = json.loads((out / "log.jsonl").read_text())
+    assert record["train_loss"] == record["train_loss"] and (out / "last.pt").exists()
+
+
+def test_bad_chexpert_label_is_refused(fake_nih, prepared_chexpert, tmp_path):
+    path = prepared_chexpert / CHEXPERT_LABELS
+    path.write_text(path.read_text().replace("-1.0", "7.0"))
+    with pytest.raises(ValueError):
+        build_loaders(config_for(fake_nih, tmp_path, chexpert_root=str(prepared_chexpert)))

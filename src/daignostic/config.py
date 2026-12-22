@@ -23,6 +23,7 @@ class TrainConfig:
     pos_weight_power: float = 1.0      # 1 = full neg/pos weight, 0.5 = square root, 0 = none
     max_images: int | None = None      # cap per split, for quick debugging
     data_root: str = "data/nih"
+    chexpert_root: str | None = None   # prepared CheXpert folder: extra TRAINING images only
     output_dir: str = "runs/debug"
 
     def __post_init__(self):
