@@ -1,4 +1,4 @@
-"""PyTorch Dataset for NIH ChestX-ray14 (images are loaded lazily)."""
+"""PyTorch Datasets for NIH ChestX-ray14 and CheXpert (images are loaded lazily)."""
 
 from pathlib import Path
 
@@ -7,7 +7,7 @@ from PIL import Image
 from torch.utils.data import Dataset
 from torchvision import transforms
 
-from daignostic.labels import nih_labels_to_vector
+from daignostic.labels import FINDINGS, nih_labels_to_vector
 
 IMAGE_SIZE = 224
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
@@ -35,15 +35,18 @@ def get_transform(image_size=IMAGE_SIZE, augment=False):
 
 
 class ChestXrayDataset(Dataset):
+    """NIH images: labels come from the "Finding Labels" text column."""
+
     def __init__(self, df, image_paths, transform=None):
         names = df["Image Index"].tolist()
         # Fails here, immediately, if any image is missing (not hours into training)
         self.paths = [image_paths[name] for name in names]
-        self.labels = torch.tensor(
-            [nih_labels_to_vector(s) for s in df["Finding Labels"]],
-            dtype=torch.float32,
-        )
+        self.labels = self.read_labels(df)
         self.transform = transform
+
+    def read_labels(self, df):
+        return torch.tensor([nih_labels_to_vector(s) for s in df["Finding Labels"]],
+                            dtype=torch.float32)
 
     def __len__(self):
         return len(self.paths)
@@ -54,3 +57,13 @@ class ChestXrayDataset(Dataset):
         if self.transform is not None:
             image = self.transform(image)
         return image, self.labels[index]
+
+
+class CheXpertDataset(ChestXrayDataset):
+    """Prepared CheXpert images: labels are already one column per finding (1, 0 or -1)."""
+
+    def read_labels(self, df):
+        labels = torch.tensor(df[FINDINGS].to_numpy(), dtype=torch.float32)
+        if not torch.isin(labels, torch.tensor([-1.0, 0.0, 1.0])).all():
+            raise ValueError("CheXpert labels must be 1, 0 or -1")
+        return labels
