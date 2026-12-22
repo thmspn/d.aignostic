@@ -7,7 +7,8 @@ from pathlib import Path
 
 @dataclass
 class TrainConfig:
-    seed: int = 0
+    seed: int = 0                      # weight init, shuffling, augmentation
+    split_seed: int = 0                # train/val patients. Keep at 0 so every run shares one val set
     epochs: int = 10
     batch_size: int = 32
     lr: float = 1e-4
@@ -15,9 +16,18 @@ class TrainConfig:
     image_size: int = 224
     pretrained: bool = True
     num_workers: int = 0
+    augment: bool = False              # small random rotation/shift/zoom/brightness (training only)
+    amp: bool = False                  # mixed precision, GPU only
+    schedule: str = "constant"         # or "cosine": short warm-up, then decay to 0
+    weight_decay: float = 0.0
+    pos_weight_power: float = 1.0      # 1 = full neg/pos weight, 0.5 = square root, 0 = none
     max_images: int | None = None      # cap per split, for quick debugging
     data_root: str = "data/nih"
     output_dir: str = "runs/debug"
+
+    def __post_init__(self):
+        if self.schedule not in ("constant", "cosine"):
+            raise ValueError(f"Unknown schedule: {self.schedule!r}")
 
 
 def load_config(path):

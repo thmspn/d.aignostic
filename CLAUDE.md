@@ -20,7 +20,7 @@
 - Model and framework: Pytorch
     - DenseNet-121, ImageNet-pretrained, multi-label
     - explainability (Grad-CAM) 
-    - calibration (temperature scaling).
+    - calibration (Platt scaling, per finding).
 - Training happens on: Kaggle, and some testing locally. Intel laptop, 8 GB RAM, no NVIDIA GPU, so local work means CPU, small batches and small subsets.
 - Chat: a pretrained small model through Ollama, plus your own chat layer: the structured-summary format, the system prompt, the conversation loop, and a checker that flags claims not in the summary.
 
@@ -28,7 +28,8 @@
 - Data, images and weights never get committed
 - Splits are by patient ID, with zero overlap between train, validation and test
 - Seeds are fixed and recorded
-- Temperature scaling is fit on validation data only
+- Calibration is fit on validation data only
+- `split_seed` stays 0 in every config, so all runs share one validation set
 - The chat may only cite what’s in the classifier’s structured summary, and never gives a diagnosis or treatment advice
 - Model shouldn't give answer if doesn't pass threshold
 - The chat never describes an image as normal or healthy. A negative result means only that none of the seven findings was detected
@@ -45,7 +46,8 @@ results/          small result files only
 data/             local dev subset (git-ignored)
 
 ## Commands
-- To be added later
+- Tests: `pytest`
+- Train: `python -m daignostic.run configs/<name>.json`
 
 ## Open Decisions
 - external data set

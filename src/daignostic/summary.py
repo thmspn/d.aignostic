@@ -68,7 +68,7 @@ def band_report(probs, labels, bands):
         likely = status == "likely"
         rows.append({"finding": name, "low": bands[name]["low"],
                      "unlikely": (status == "unlikely").mean(),
-                     "not_sure": (status == "not sure").mean(),
+                     "possible": (status == "possible").mean(),
                      "likely": likely.mean(),
                      "sensitivity": (status[y] != "unlikely").mean() if y.any() else float("nan"),
                      "precision_likely": y[likely].mean() if likely.any() else float("nan")})
