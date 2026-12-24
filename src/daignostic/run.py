@@ -100,8 +100,10 @@ def run_training(config):
     set_seed(config.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     train_loader, val_loader, train_labels = build_loaders(config)
-    model = build_model(pretrained=config.pretrained).to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    model = build_model(config.pretrained, config.arch).to(device)
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    print(f"Trainable parameters: {sum(p.numel() for p in trainable):,}")
+    optimizer = torch.optim.AdamW(trainable, lr=config.lr, weight_decay=config.weight_decay)
     pos_weight = compute_pos_weight(train_labels, config.pos_weight_power)   # training labels only
     loss_fn = MaskedBCEWithLogits(pos_weight).to(device)
     scaler = torch.amp.GradScaler() if config.amp and device == "cuda" else None

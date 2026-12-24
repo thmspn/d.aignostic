@@ -1,0 +1,17 @@
+{
+  "seed": 0,
+  "epochs": 4,
+  "batch_size": 16,
+  "lr": 0.0003,
+  "image_size": 322,
+  "pretrained": true,
+  "num_workers": 2,
+  "data_root": "/kaggle/temp/nih518",
+  "output_dir": "/kaggle/working/runs/raddino_322_seed0",
+  "augment": true,
+  "amp": true,
+  "schedule": "cosine",
+  "weight_decay": 0.01,
+  "pos_weight_power": 0.0,
+  "arch": "rad-dino"
+}

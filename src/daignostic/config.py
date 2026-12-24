@@ -9,6 +9,7 @@ from pathlib import Path
 class TrainConfig:
     seed: int = 0                      # weight init, shuffling, augmentation
     split_seed: int = 0                # train/val patients. Keep at 0 so every run shares one val set
+    arch: str = "densenet121"          # or "rad-dino"
     epochs: int = 10
     batch_size: int = 32
     lr: float = 1e-4
@@ -29,6 +30,10 @@ class TrainConfig:
     def __post_init__(self):
         if self.schedule not in ("constant", "cosine"):
             raise ValueError(f"Unknown schedule: {self.schedule!r}")
+        if self.arch not in ("densenet121", "rad-dino"):
+            raise ValueError(f"Unknown arch: {self.arch!r}")
+        if self.arch == "rad-dino" and self.image_size % 14:
+            raise ValueError("rad-dino needs an image_size that is a multiple of 14, such as 322 or 518")
 
 
 def load_config(path):
