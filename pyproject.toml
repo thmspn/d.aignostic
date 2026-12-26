@@ -9,11 +9,13 @@ requires-python = ">=3.10"
 dependencies = ["torch", "torchvision", "pandas", "numpy", "pillow"]
 
 [project.optional-dependencies]
-dev = ["pytest", "transformers"]
+dev = ["pytest", "transformers", "pydicom"]
 rad-dino = ["transformers"]
+vindr = ["pydicom", "pylibjpeg", "pylibjpeg-libjpeg", "pylibjpeg-openjpeg"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+tmp_path_retention_policy = "failed"      # passed tests delete their files, so the disk does not fill up
